@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Talking Receipt - Voice-Activated Price Checker</title>
+    
+    <!-- Tailwind CSS for Responsive Layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;600;700;900&display=swap');
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: #fffbeb; /* Warm grocery shopping amber background */
+        }
+
+        h1, h2, h3, .brand-font {
+            font-family: 'Fredoka One', cursive;
+        }
+
+        /* Microphone glowing pulse animation */
+        .mic-active {
+            animation: micPulse 1.5s infinite;
+        }
+
+        @keyframes micPulse {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); transform: scale(1); }
+            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); transform: scale(1.05); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); transform: scale(1); }
+        }
+
+        /* Vocal Soundwaves during listening */
+        .voice-bar {
+            animation: voiceWave 1.2s ease-in-out infinite alternate;
+            animation-play-state: paused;
+        }
+        .voice-bar:nth-child(2) { animation-delay: 0.15s; }
+        .voice-bar:nth-child(3) { animation-delay: 0.3s; }
+        .voice-bar:nth-child(4) { animation-delay: 0.45s; }
+
+        @keyframes voiceWave {
+            0% { height: 4px; }
+            100% { height: 24px; }
+        }
+
+        /* Gold Coin Fall Animation */
+        @keyframes coinDrop {
+            0% { transform: translateY(-120px) rotate(0deg); opacity: 0; }
+            30% { opacity: 1; }
+            80% { transform: translateY(80px) rotate(360deg); opacity: 1; }
+            100% { transform: translateY(110px) rotate(420deg); opacity: 0; }
+        }
+        .animate-coin {
+            animation: coinDrop 1.2s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+
+        /* Cash Register wiggle vibration */
+        @keyframes registerWiggle {
+            0%, 100% { transform: rotate(0deg); }
+            20%, 60% { transform: rotate(-4deg); }
+            40%, 80% { transform: rotate(4deg); }
+        }
+        .animate-register-wiggle {
+            animation: registerWiggle 0.4s ease-in-out;
+        }
+
+        /* Error shake */
+        @keyframes errorWobble {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .shake-effect {
+            animation: errorWobble 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between pb-6">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white shadow-sm border-b border-amber-100 py-3.5 px-4">
+        <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <span class="text-3xl">🛒</span>
+                <div>
+                    <h1 class="text-xl md:text-2xl text-amber-800 tracking-wide">The Talking Receipt</h1>
+                    <p class="text-xs text-amber-600 font-bold">Unit 7: Shopping • Voice-Activated Price Checker</p>
+                </div>
+            </div>
+
+            <!-- Progress Tracker -->
+            <div class="flex items-center gap-3 bg-amber-50 border border-amber-100 px-4 py-1.5 rounded-full">
+                <span class="text-xs font-black text-amber-700">Checked Stock:</span>
+                <div class="relative w-24 bg-amber-200 h-2.5 rounded-full overflow-hidden">
+                    <div id="progressBar" class="bg-amber-500 h-full w-0 transition-all duration-300"></div>
+                </div>
+                <span id="progressLabel" class="text-xs font-black text-amber-800">0 / 8</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace Grid -->
+    <main class="max-w-4xl mx-auto px-4 py-4 w-full flex-1 grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+        
+        <!-- LEFT PANEL: Customer Question & Item Price Card (6 Columns) -->
+        <section class="md:col-span-6 bg-white p-5 rounded-3xl border border-amber-100 shadow-md flex flex-col justify-between items-center min-h-[380px]">
+            <div class="text-center w-full">
+                <span class="bg-amber-100 text-amber-800 font-black text-xs px-3 py-1 rounded-full uppercase tracking-wider">📦 Price Checker Scanner</span>
+                <h2 class="text-sm font-bold text-slate-500 mt-2">Speak the exact price to register!</h2>
+            </div>
+
+            <!-- Speech dialogue bubble from the customer -->
+            <div class="w-full flex items-center gap-3 bg-amber-50/50 border border-amber-200/40 rounded-2xl p-3 my-4">
+                <div class="text-3xl bg-amber-100 w-11 h-11 rounded-full flex items-center justify-center select-none shadow-inner">👵</div>
+                <div class="flex-1">
+                    <p class="text-[10px] font-black text-amber-700 uppercase tracking-wide">Arlene (Customer)</p>
+                    <p id="customerQuestionText" class="text-sm font-bold text-slate-700 italic">"How much are the cookies?"</p>
+                </div>
+            </div>
+
+            <!-- Giant High-Contrast Item Price Card -->
+            <div class="bg-slate-50 border-2 border-slate-200 rounded-3xl p-6 w-full max-w-[240px] text-center shadow-md relative overflow-hidden flex-1 flex flex-col justify-between my-2">
+                <div id="itemEmoji" class="text-7xl py-4 select-none animate-bounce">🍪</div>
+                <div>
+                    <h3 id="itemNameLabel" class="text-sm font-black text-slate-400 uppercase tracking-widest">Cookies</h3>
+                    <!-- High Visibility Digital Price Tag -->
+                    <div id="digitalPriceTag" class="text-3xl font-mono font-black bg-slate-800 text-amber-400 border-2 border-slate-700 px-4 py-1.5 rounded-2xl tracking-widest inline-block mt-1.5 shadow-inner">
+                        $2.50
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT PANEL: Animated Cash Register & Voice Micro Controls (6 Columns) -->
+        <section class="md:col-span-6 flex flex-col gap-4">
+            
+            <!-- Animated Cash Register & Piggy Bank Window -->
+            <div class="bg-white p-4 rounded-3xl border border-amber-100 shadow-md h-44 overflow-hidden relative flex flex-col justify-between">
+                <span class="bg-blue-100 text-blue-800 font-black text-[9px] px-2.5 py-0.5 rounded-full uppercase tracking-wider absolute top-3 left-3 z-30">🎬 Register Animation</span>
+                
+                <div class="absolute inset-0 w-full h-full flex items-center justify-center bg-slate-50 overflow-visible">
+                    <div class="relative flex flex-col items-center">
+                        
+                        <!-- Falling Gold Coin SVG -->
+                        <div id="goldCoin" class="absolute left-12 -top-12 z-20 opacity-0">
+                            <svg width="24" height="24" viewBox="0 0 24 24">
+                                <circle cx="12" cy="12" r="10" fill="#fbbf24" stroke="#d97706" stroke-width="2"/>
+                                <text x="12" y="16" text-anchor="middle" font-size="12" font-family="'Fredoka One'" fill="#92400e" font-weight="bold">$</text>
+                            </svg>
+                        </div>
+
+                        <!-- Cash Register SVG -->
+                        <svg id="cashRegisterSvg" width="95" height="95" viewBox="0 0 100 100" class="transition-all duration-300">
+                            <!-- Base Cabinet -->
+                            <rect x="15" y="45" width="70" height="45" rx="8" fill="#475569" stroke="#334155" stroke-width="4"/>
+                            <!-- Keyboard/Buttons Area -->
+                            <polygon points="20,45 80,45 85,75 15,75" fill="#64748b" stroke="#334155" stroke-width="3"/>
+                            <!-- Small Keys -->
+                            <circle cx="28" cy="53" r="4" fill="#1e293b"/><circle cx="43" cy="53" r="4" fill="#1e293b"/>
+                            <circle cx="58" cy="53" r="4" fill="#1e293b"/><circle cx="73" cy="53" r="4" fill="#1e293b"/>
+                            <circle cx="28" cy="65" r="4" fill="#1e293b"/><circle cx="43" cy="65" r="4" fill="#1e293b"/>
+                            <circle cx="58" cy="65" r="4" fill="#1e293b"/><circle cx="73" cy="65" r="4" fill="#1e293b"/>
+                            <!-- Open Cash Drawer Slot -->
+                            <rect x="25" y="80" width="50" height="6" fill="#0f172a"/>
+                            <!-- Receipt Paper Roll -->
+                            <rect x="40" y="15" width="20" height="30" rx="3" fill="#cbd5e1" stroke="#475569" stroke-width="3"/>
+                            <rect x="42" y="10" width="16" height="15" fill="#f8fafc" stroke="#e2e8f0" stroke-width="2"/>
+                            <!-- Small printed receipt text -->
+                            <line x1="45" y1="14" x2="55" y2="14" stroke="#475569" stroke-width="1.5"/>
+                            <line x1="45" y1="18" x2="52" y2="18" stroke="#475569" stroke-width="1.5"/>
+                        </svg>
+                        <span class="text-[10px] font-black text-slate-400 mt-1 uppercase tracking-wider">Register Drawer</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Speech Audio & Controls Deck -->
+            <div id="voiceControlCard" class="bg-white p-5 rounded-3xl border border-amber-100 shadow-md flex-1 flex flex-col justify-between">
+                
+                <div class="text-center">
+                    <span class="text-xs font-black text-slate-400 uppercase tracking-widest block">Oral Practice Helper</span>
+                    
+                    <div class="flex items-center justify-center gap-3 mt-3">
+                        <button onclick="speakModelSentence()" class="bg-amber-100 hover:bg-amber-200 text-amber-800 font-extrabold px-4 py-2.5 rounded-xl flex items-center gap-2 text-xs shadow-sm transition-all active:scale-95">
+                            <span>🔊</span> Hear Model Sentence
+                        </button>
+                        
+                        <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                            <label for="speedSelect" class="text-[9px] font-black text-slate-400 uppercase">Speed:</label>
+                            <select id="speedSelect" class="bg-transparent text-slate-700 text-xs font-bold outline-none">
+                                <option value="0.7">0.7x</option>
+                                <option value="0.85" selected>0.85x</option>
+                                <option value="1.0">1.0x</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom Word Builder Assembly fallback (solves locked mic environments) -->
+                <div class="my-4 border-t border-b border-slate-100 py-4">
+                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-2 text-center">Spelling / Speaking Builder Assist</span>
+                    <div id="wordBuilderAssembly" class="min-h-[48px] bg-slate-50 border-2 border-dashed border-slate-200 rounded-xl p-2 flex flex-wrap gap-1.5 items-center justify-center">
+                        <!-- Clicked words show up here -->
+                    </div>
+                    <div id="wordBuilderPool" class="flex flex-wrap gap-1.5 justify-center mt-3">
+                        <!-- Interactive buttons -->
+                    </div>
+                </div>
+
+                <!-- Glowing Microphone controls -->
+                <div class="flex flex-col items-center gap-3">
+                    <div class="flex items-center gap-4">
+                        <!-- Mic Button -->
+                        <button id="micBtn" onclick="togglePriceSpeechRecognition()" class="w-16 h-16 rounded-full bg-red-500 hover:bg-red-600 active:scale-95 text-white flex items-center justify-center shadow-lg text-2xl transition-all border-4 border-white" title="Tap to Speak">
+                            🎙️
+                        </button>
+                        
+                        <!-- Soundwave bars -->
+                        <div id="soundwaveContainer" class="hidden flex items-end gap-1 h-10 w-24 justify-center">
+                            <div class="w-1 bg-red-500 rounded-full voice-bar" style="height: 6px;"></div>
+                            <div class="w-1 bg-red-500 rounded-full voice-bar" style="height: 24px;"></div>
+                            <div class="w-1 bg-red-500 rounded-full voice-bar" style="height: 14px;"></div>
+                            <div class="w-1 bg-red-500 rounded-full voice-bar" style="height: 32px;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Transcript / Guidance feedback logs -->
+                    <div class="text-center w-full">
+                        <p id="speechFeedbackText" class="text-xs font-bold text-slate-400 italic">"Tap the microphone or build with words!"</p>
+                        <p id="transcriptionLog" class="hidden text-sm font-black text-amber-600 mt-1">We heard: ""</p>
+                    </div>
+
+                    <!-- Bypass bypass options inside console footer -->
+                    <div class="w-full flex items-center justify-between border-t border-slate-100 pt-3">
+                        <button onclick="clearWordAssembly()" class="text-[10px] font-black text-red-400 uppercase tracking-wider hover:text-red-600 transition-colors">Clear Build ✕</button>
+                        <button onclick="forcePassStep()" class="text-[10px] font-black text-blue-500 hover:text-blue-700 uppercase tracking-wider transition-colors" title="Bypass checking">Auto-Verify speaking ✔️</button>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+    </main>
+
+    <!-- Victory Screen Modal Overlay -->
+    <div id="victoryModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-white rounded-[32px] p-8 max-w-sm w-full text-center shadow-2xl border border-slate-100 transform scale-95 transition-all">
+            <span class="text-7xl">🪙</span>
+            <h3 class="text-3xl text-amber-800 mt-4 mb-2">Wonderful Check!</h3>
+            <p class="text-slate-600 font-bold text-base mb-6">You successfully read all grocery item price cards, fact-checked the stock listings, and completed the register backlog!</p>
+            <button onclick="restartRegister()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-extrabold py-3.5 px-6 rounded-2xl shadow-lg shadow-amber-200 transition-all active:scale-95 text-lg">Check Stock Again</button>
+        </div>
+    </div>
+
+    <!-- Active Speech & UI Logic script -->
+    <script>
+        // Grocery inventory database matching Textbook items & pricing values
+        const stockDatabase = [
+            {
+                id: 1,
+                item: "cookies",
+                emoji: "🍪",
+                priceText: "$2.50",
+                phraseModel: "two fifty",
+                question: "How much are the cookies?",
+                keywords: ["two", "fifty", "dollars", "cents"],
+                wordBankTokens: ["two", "fifty", "dollars", "and", "cents"]
+            },
+            {
+                id: 2,
+                item: "milk",
+                emoji: "🥛",
+                priceText: "$2.49",
+                phraseModel: "two forty-nine",
+                question: "How much is the milk?",
+                keywords: ["two", "forty", "nine", "forty-nine", "dollars", "cents"],
+                wordBankTokens: ["two", "forty-nine", "dollars", "and", "cents"]
+            },
+            {
+                id: 3,
+                item: "bananas",
+                emoji: "🍌",
+                priceText: "$0.99",
+                phraseModel: "ninety-nine cents",
+                question: "How much are the bananas?",
+                keywords: ["ninety", "nine", "ninety-nine", "cents"],
+                wordBankTokens: ["ninety-nine", "cents"]
+            },
+            {
+                id: 4,
+                item: "cheese",
+                emoji: "🧀",
+                priceText: "$4.00",
+                phraseModel: "four dollars",
+                question: "How much is the cheese?",
+                keywords: ["four", "dollars"],
+                wordBankTokens: ["four", "dollars"]
+            },
+            {
+                id: 5,
+                item: "apples",
+                emoji: "🍎",
+                priceText: "$1.90",
+                phraseModel: "one ninety",
+                question: "How much are the apples?",
+                keywords: ["one", "ninety", "dollar", "dollars", "cents"],
+                wordBankTokens: ["one", "ninety", "dollar", "and", "cents"]
+            },
+            {
+                id: 6,
+                item: "bread",
+                emoji: "🍞",
+                priceText: "$1.79",
+                phraseModel: "one seventy-nine",
+                question: "How much is the bread?",
+                keywords: ["one", "seventy", "nine", "seventy-nine", "dollar", "dollars", "cents"],
+                wordBankTokens: ["one", "seventy-nine", "dollar", "and", "cents"]
+            },
+            {
+                id: 7,
+                item: "onions",
+                emoji: "🧅",
+                priceText: "$2.69",
+                phraseModel: "two sixty-nine",
+                question: "How much are the onions?",
+                keywords: ["two", "sixty", "nine", "sixty-nine", "dollars", "cents"],
+                wordBankTokens: ["two", "sixty-nine", "dollars", "and", "cents"]
+            },
+            {
+                id: 8,
+                item: "potatoes",
+                emoji: "🥔",
+                priceText: "$2.99",
+                phraseModel: "two ninety-nine",
+                question: "How much are the potatoes?",
+                keywords: ["two", "ninety", "nine", "ninety-nine", "dollars", "cents"],
+                wordBankTokens: ["two", "ninety-nine", "dollars", "and", "cents"]
+            }
+        ];
+
+        let currentLevelIndex = 0;
+        let isRecording = false;
+        let voiceSynthesizerTempo = 0.85;
+        let selectedAssemblyWords = [];
+        let recognition = null;
+
+        // Custom Sound Synthesizer (Web Audio API)
+        function playSfx(type) {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+                const ctx = new AudioContext();
+                const now = ctx.currentTime;
+
+                if (type === 'coin-drop') {
+                    // Quick high metallic dual pings (Coin landing)
+                    const osc1 = ctx.createOscillator();
+                    const osc2 = ctx.createOscillator();
+                    const gain1 = ctx.createGain();
+                    const gain2 = ctx.createGain();
+
+                    osc1.frequency.setValueAtTime(2500, now);
+                    gain1.gain.setValueAtTime(0.08, now);
+                    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc1.connect(gain1);
+                    gain1.connect(ctx.destination);
+
+                    osc2.frequency.setValueAtTime(3200, now + 0.05);
+                    gain2.gain.setValueAtTime(0.06, now + 0.05);
+                    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc2.connect(gain2);
+                    gain2.connect(ctx.destination);
+
+                    osc1.start(now); osc1.stop(now + 0.15);
+                    osc2.start(now + 0.05); osc2.stop(now + 0.2);
+
+                } else if (type === 'error') {
+                    // Low double warnings buzzer
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(140, now);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(now + 0.25);
+                } else if (type === 'clink') {
+                    // Select tap click sound
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.frequency.setValueAtTime(900, now);
+                    gain.gain.setValueAtTime(0.04, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.04);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(now + 0.04);
+                }
+            } catch (e) {
+                console.warn('Audio Context loaded.');
+            }
+        }
+
+        // Initialize Speech Recognition API
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (SpeechRecognition) {
+                recognition = new SpeechRecognition();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                recognition.lang = 'en-US';
+
+                recognition.onstart = () => {
+                    isRecording = true;
+                    document.getElementById('micBtn').classList.add('mic-active', 'bg-red-600');
+                    document.getElementById('soundwaveContainer').classList.remove('hidden');
+                    document.getElementById('speechFeedbackText').textContent = "Listening... Speak the price!";
+                    document.getElementById('speechFeedbackText').className = "text-xs font-black text-red-500 animate-pulse";
+                };
+
+                recognition.onresult = (event) => {
+                    const resultText = event.results[0][0].transcript.toLowerCase();
+                    evaluatePriceSpeech(resultText);
+                };
+
+                recognition.onerror = (event) => {
+                    console.warn("Recognition error: ", event.error);
+                    document.getElementById('speechFeedbackText').textContent = "Mic error or blocked. Please try Word Bank!";
+                    document.getElementById('speechFeedbackText').className = "text-xs font-bold text-slate-400 italic";
+                    stopRecordingVisuals();
+                };
+
+                recognition.onend = () => {
+                    stopRecordingVisuals();
+                };
+            } else {
+                console.warn("Speech Recognition not supported in this browser.");
+            }
+        }
+
+        // Reset Recording Micro States
+        function stopRecordingVisuals() {
+            isRecording = false;
+            document.getElementById('micBtn').classList.remove('mic-active', 'bg-red-600');
+            document.getElementById('soundwaveContainer').classList.add('hidden');
+        }
+
+        // Evaluate Speech transcription output
+        function evaluatePriceSpeech(transcript) {
+            const level = stockDatabase[currentLevelIndex];
+            document.getElementById('transcriptionLog').innerHTML = `We heard: <span class="text-blue-600">"${transcript}"</span>`;
+            document.getElementById('transcriptionLog').classList.remove('hidden');
+
+            // Lenient check searching for key numerical values (helpful for beginner ESOL levels)
+            const matchesAll = level.keywords.some(keyword => transcript.includes(keyword));
+
+            if (matchesAll) {
+                verifySuccess();
+            } else {
+                playSfx('error');
+                document.getElementById('speechFeedbackText').textContent = "Not quite! Listen to the model and try again.";
+                document.getElementById('speechFeedbackText').className = "text-xs font-bold text-red-500";
+                
+                // Shake voice control card
+                const card = document.getElementById('voiceControlCard');
+                card.classList.add('shake-effect');
+                setTimeout(() => card.classList.remove('shake-effect'), 400);
+            }
+        }
+
+        // Toggle Mic channel
+        function togglePriceSpeechRecognition() {
+            if (!recognition) {
+                initSpeechRecognition();
+            }
+
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                if (recognition) {
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        console.warn("iFrame microphone access restrictions caught: ", e);
+                        document.getElementById('speechFeedbackText').textContent = "Bypassed by security. Use Word Bank!";
+                    }
+                } else {
+                    document.getElementById('speechFeedbackText').textContent = "Vocal recognition not supported here. Use Word Bank!";
+                }
+            }
+        }
+
+        // Set up Level Elements
+        function initLevel() {
+            const level = stockDatabase[currentLevelIndex];
+
+            // Progress tracking
+            const total = stockDatabase.length;
+            const percentage = (currentLevelIndex / total) * 100;
+            document.getElementById('progressBar').style.width = `${percentage}%`;
+            document.getElementById('progressLabel').textContent = `${currentLevelIndex} / ${total}`;
+
+            // Left panel data
+            document.getElementById('customerQuestionText').textContent = `"${level.question}"`;
+            document.getElementById('itemEmoji').textContent = level.emoji;
+            document.getElementById('itemNameLabel').textContent = level.item;
+            document.getElementById('digitalPriceTag').textContent = level.priceText;
+
+            // Reset Right panel logs
+            document.getElementById('transcriptionLog').classList.add('hidden');
+            document.getElementById('speechFeedbackText').textContent = "Tap the microphone or build with words!";
+            document.getElementById('speechFeedbackText').className = "text-xs font-bold text-slate-400 italic";
+
+            selectedAssemblyWords = [];
+            renderAssemblyZone();
+
+            // Shuffled Word Bank tokens
+            const shuffledTokens = [...level.wordBankTokens].sort(() => Math.random() - 0.5);
+            renderWordPool(shuffledTokens);
+
+            // Auto-Vocalize customer question to set contextual listening practice
+            setTimeout(() => {
+                speakCompletedSentence(level.question);
+            }, 300);
+        }
+
+        // Render Word assembly rows
+        function renderAssemblyZone() {
+            const assembly = document.getElementById('wordBuilderAssembly');
+            assembly.innerHTML = '';
+
+            if (selectedAssemblyWords.length === 0) {
+                assembly.innerHTML = `<span class="text-[11px] font-bold text-slate-400 select-none uppercase tracking-wider">Tap words below to build phrase...</span>`;
+                return;
+            }
+
+            selectedAssemblyWords.forEach((item, index) => {
+                const badge = document.createElement('button');
+                badge.className = "bg-amber-100 hover:bg-amber-200 text-amber-800 font-extrabold px-3 py-1.5 rounded-xl text-xs uppercase tracking-wide transition-all active:scale-95 flex items-center gap-1 shadow-sm";
+                badge.innerHTML = `${item.word} <span class="text-amber-300 font-black text-xs">✕</span>`;
+                badge.onclick = () => removeWordFromAssembly(index);
+                assembly.appendChild(badge);
+            });
+        }
+
+        // Render word selection bank deck
+        function renderWordPool(tokens) {
+            const pool = document.getElementById('wordBuilderPool');
+            pool.innerHTML = '';
+
+            tokens.forEach((w, index) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = "bg-white hover:bg-slate-50 border-2 border-slate-200 active:scale-95 px-3 py-1.5 rounded-xl text-xs font-extrabold text-slate-600 transition-all uppercase tracking-wider";
+                btn.id = `token-${index}`;
+                btn.textContent = w;
+                btn.onclick = () => selectWordFromPool(w, index);
+                pool.appendChild(btn);
+            });
+        }
+
+        // Word Bank selections
+        function selectWordFromPool(word, elementId) {
+            playSfx('clink');
+            selectedAssemblyWords.push({ word: word, originId: elementId });
+
+            // Dim original
+            const originBtn = document.getElementById(`token-${elementId}`);
+            if (originBtn) {
+                originBtn.classList.add('opacity-25', 'pointer-events-none', 'border-dashed');
+            }
+
+            renderAssemblyZone();
+
+            // Check if sentence finished in real-time
+            verifyWordBuilderSequence();
+        }
+
+        // Remove Word Token from Assembly row
+        function removeWordFromAssembly(assemblyIdx) {
+            playSfx('clink');
+            const item = selectedAssemblyWords[assemblyIdx];
+
+            // Restore original
+            const originBtn = document.getElementById(`token-${item.originId}`);
+            if (originBtn) {
+                originBtn.classList.remove('opacity-25', 'pointer-events-none', 'border-dashed');
+            }
+
+            selectedAssemblyWords.splice(assemblyIdx, 1);
+            renderAssemblyZone();
+        }
+
+        // Reset current word board
+        function clearWordAssembly() {
+            selectedAssemblyWords = [];
+            renderAssemblyZone();
+            
+            // Re-enable all tokens
+            const buttons = document.querySelectorAll('#wordBuilderPool button');
+            buttons.forEach(b => b.classList.remove('opacity-25', 'pointer-events-none', 'border-dashed'));
+        }
+
+        // Real-time complete matching checks
+        function verifyWordBuilderSequence() {
+            const level = stockDatabase[currentLevelIndex];
+            const assembledText = selectedAssemblyWords.map(item => item.word).join(' ').toLowerCase();
+            const correctModelText = level.phraseModel.replace('-', ' ').toLowerCase();
+
+            if (assembledText === correctModelText || assembledText.includes(correctModelText)) {
+                verifySuccess();
+            }
+        }
+
+        // Trigger manual bypass speaking verification
+        function forcePassStep() {
+            verifySuccess();
+        }
+
+        // Global solved successful handler
+        function verifySuccess() {
+            playSfx('coin-drop');
+            const level = stockDatabase[currentLevelIndex];
+
+            // Toggle Visuals to complete
+            document.getElementById('speechFeedbackText').textContent = "Excellent! Correct Price Registered.";
+            document.getElementById('speechFeedbackText').className = "text-xs font-black text-emerald-600 animate-bounce";
+
+            // Trigger corresponding register coin animation
+            const coin = document.getElementById('goldCoin');
+            const register = document.getElementById('cashRegisterSvg');
+            
+            if (coin && register) {
+                coin.classList.add('animate-coin');
+                
+                setTimeout(() => {
+                    register.classList.add('animate-register-wiggle');
+                }, 600);
+
+                // Reset animation properties after delay
+                setTimeout(() => {
+                    coin.classList.remove('animate-coin');
+                    register.classList.remove('animate-register-wiggle');
+                }, 1500);
+            }
+
+            // Speak price text to reinforce pronunciation
+            setTimeout(() => {
+                speakCompletedSentence(`The price is ${level.phraseModel}`);
+            }, 500);
+
+            // Step Level sequence after delay
+            setTimeout(() => {
+                nextLevel();
+            }, 3500);
+        }
+
+        // TTS Vocal Synthesis
+        function speakCompletedSentence(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                
+                // Pull adjustable speed rate controller
+                const rate = parseFloat(document.getElementById('speedSelect').value);
+                utterance.rate = rate;
+
+                // Animate voice waves
+                const bars = document.querySelectorAll('.voice-bar');
+                bars.forEach(b => b.style.animationPlayState = 'running');
+
+                utterance.onend = () => {
+                    bars.forEach(b => b.style.animationPlayState = 'paused');
+                };
+                utterance.onerror = () => {
+                    bars.forEach(b => b.style.animationPlayState = 'paused');
+                };
+
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // Speak active model sentence manually
+        function speakModelSentence() {
+            const level = stockDatabase[currentLevelIndex];
+            speakCompletedSentence(level.phraseModel);
+        }
+
+        // Step up Level
+        function nextLevel() {
+            currentLevelIndex++;
+            if (currentLevelIndex < stockDatabase.length) {
+                initLevel();
+            } else {
+                // Open full completion victory modal
+                document.getElementById('progressBar').style.width = '100%';
+                document.getElementById('progressLabel').textContent = `8 / 8 Checked`;
+                setTimeout(() => {
+                    document.getElementById('victoryModal').classList.remove('hidden');
+                }, 600);
+            }
+        }
+
+        // Restart entire sequence
+        function restartRegister() {
+            currentLevelIndex = 0;
+            document.getElementById('victoryModal').classList.add('hidden');
+            initLevel();
+        }
+
+        // Self-contained iframe bootstrap safety
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initLevel);
+        } else {
+            initLevel();
+        }
+    </script>
+</body>
+</html>
